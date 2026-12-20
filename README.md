@@ -472,14 +472,16 @@ GitHub Actions runs Python compilation, Python API-flow tests, and a Java 17 Mav
 - [API reference](docs/API_REFERENCE.md)
 - [Video narration script](DEMO_SCRIPT.md)
 
-## Team contributions
+## Team members
 
-List every registered team member using the exact names from event registration. Describe only work that each person actually completed; do not infer contributions from the component map above.
+The registered project team members are:
 
-| Team member (registered full name) | Actual contribution |
+| Team member (registered full name) | Role |
 |---|---|
-| Add registered member | Describe work genuinely completed |
-| Add registered member | Describe work genuinely completed |
+| Myneni Sai Jaya Sri | Project team member |
+| Katakam Prashanth Chary | Project team member |
+
+Individual responsibilities can be added here once they have been confirmed by the team.
 
 ## License
 
