@@ -1,17 +1,18 @@
+import asyncio
+import os
 from datetime import datetime, timezone
 from uuid import uuid4
-import os
 
 from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from .models import IncidentIn, IncidentOut
-from .memory import retain_incident, recall_incidents
 from .agent import generate_recommendation
+from .memory import recall_incidents, retain_incident
+from .models import IncidentIn, IncidentOut
 
 load_dotenv()
-app = FastAPI(title="AFTERSHOCK Incident Memory API", version="0.1.1")
+app = FastAPI(title="AFTERSHOCK Incident Memory API", version="0.1.2")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:8080"],
@@ -23,6 +24,7 @@ _recent: list[dict] = []
 
 @app.get("/health")
 async def health():
+    # This reports whether credentials are present, not whether remote auth succeeded.
     return {
         "status": "ok",
         "hindsight_configured": bool(os.getenv("HINDSIGHT_API_KEY")),
@@ -32,6 +34,7 @@ async def health():
 
 @app.get("/incidents")
 async def incidents():
+    """Return recent process-local demo records. Hindsight stores persistent memory."""
     return list(reversed(_recent[-50:]))
 
 
@@ -48,7 +51,7 @@ async def analyze(payload: IncidentIn):
         "attempted_actions": payload.attempted_actions,
         "occurred_at": datetime.now(timezone.utc).isoformat(),
     }
-    content = (
+    memory_text = (
         f"Incident {incident_id}. Service: {payload.service}. "
         f"Title: {payload.title}. Severity: {payload.severity}. "
         f"Symptoms: {payload.symptoms}. Impact: {payload.impact}. "
@@ -57,10 +60,12 @@ async def analyze(payload: IncidentIn):
 
     memories: list[str] = []
     memory_status = "not_configured"
+
+    # Recall first so the current report cannot appear as its own prior incident.
     try:
-        # Recall before retain so the current incident cannot recall itself.
         memories = await recall_incidents(
-            f"{payload.service}; {payload.symptoms}; {payload.impact}; {payload.attempted_actions}",
+            f"Service: {payload.service}. Symptoms: {payload.symptoms}. "
+            f"Impact: {payload.impact}. Previous actions: {payload.attempted_actions}",
             limit=5,
         )
         memory_status = "recall_ok"
@@ -68,13 +73,16 @@ async def analyze(payload: IncidentIn):
         memory_status = "recall_error:" + type(exc).__name__
 
     try:
-        await retain_incident(content)
+        await retain_incident(memory_text)
         memory_status += ";retain_ok"
     except Exception as exc:
         memory_status += ";retain_error:" + type(exc).__name__
 
-    recommendation, model_status = generate_recommendation(incident, memories)
+    recommendation, model_status = await asyncio.to_thread(
+        generate_recommendation, incident, memories
+    )
     _recent.append({**incident, "memory_status": memory_status})
+
     return IncidentOut(
         incident_id=incident_id,
         title=payload.title,
