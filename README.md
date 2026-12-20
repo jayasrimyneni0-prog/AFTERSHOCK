@@ -472,16 +472,12 @@ GitHub Actions runs Python compilation, Python API-flow tests, and a Java 17 Mav
 - [API reference](docs/API_REFERENCE.md)
 - [Video narration script](DEMO_SCRIPT.md)
 
-## Team members
+## Team members and responsibilities
 
-The registered project team members are:
-
-| Team member (registered full name) | Role |
+| Team member (registered full name) | Responsibility |
 |---|---|
-| Myneni Sai Jaya Sri | Project team member |
-| Katakam Prashanth Chary | Project team member |
-
-Individual responsibilities can be added here once they have been confirmed by the team.
+| Myneni Sai Jaya Sri | Java dashboard development using Spring Boot and Thymeleaf, including the incident form and dashboard presentation. |
+| Katakam Prashanth Chary | Python backend development using FastAPI, including the incident-analysis and memory/AI integration flow. |
 
 ## License
 
