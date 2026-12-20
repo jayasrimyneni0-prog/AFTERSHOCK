@@ -1,37 +1,36 @@
-"""Hindsight adapter. Verify SDK signatures against your installed version."""
+"""Async adapter for the official Hindsight Python client.
+
+The official client exposes async methods with an 'a' prefix:
+aretain, arecall, and aclose. Create the memory bank in Hindsight Cloud
+before running the service; the bank ID is configured in .env.
+"""
 import os
 from hindsight_client import Hindsight
 
 _client = None
 
-def get_client():
+def get_client() -> Hindsight:
     global _client
     if _client is None:
-        url = os.getenv('HINDSIGHT_API_URL', '').strip()
-        key = os.getenv('HINDSIGHT_API_KEY', '').strip()
-        if not url or not key:
-            raise RuntimeError('Set HINDSIGHT_API_URL and HINDSIGHT_API_KEY in .env')
-        _client = Hindsight(base_url=url, api_key=key)
+        base_url = os.getenv("HINDSIGHT_API_URL", "https://api.hindsight.ai").strip()
+        api_key = os.getenv("HINDSIGHT_API_KEY", "").strip()
+        if not api_key:
+            raise RuntimeError("Set HINDSIGHT_API_KEY in python-backend/.env")
+        _client = Hindsight(base_url=base_url, api_key=api_key, timeout=30.0)
     return _client
 
-def bank_id():
-    return os.getenv('HINDSIGHT_BANK_ID', 'aftershock-demo')
+def bank_id() -> str:
+    return os.getenv("HINDSIGHT_BANK_ID", "aftershock-demo").strip()
 
 async def retain_incident(content: str):
-    return await get_client().retain(bank_id=bank_id(), content=content)
+    return await get_client().aretain(bank_id=bank_id(), content=content, retain_async=False)
 
 async def recall_incidents(query: str, limit: int = 5) -> list[str]:
-    result = await get_client().recall(bank_id=bank_id(), query=query, top_k=limit)
-    if result is None:
-        return []
-    items = getattr(result, 'results', result)
-    if isinstance(items, dict):
-        items = items.get('results', [])
-    if not isinstance(items, (list, tuple)):
-        items = [items]
-    output = []
-    for item in items:
-        if isinstance(item, str): output.append(item)
-        elif isinstance(item, dict): output.append(str(item.get('text') or item.get('content') or item))
-        else: output.append(str(getattr(item, 'text', None) or getattr(item, 'content', None) or item))
-    return output
+    response = await get_client().arecall(bank_id=bank_id(), query=query, budget="mid", max_tokens=4096)
+    results = getattr(response, "results", []) or []
+    memories = []
+    for item in results[:limit]:
+        text = getattr(item, "text", None)
+        if text:
+            memories.append(str(text))
+    return memories
