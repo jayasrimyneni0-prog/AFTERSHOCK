@@ -1,6 +1,21 @@
 import os
 from groq import Groq
 
+DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
+
+
+def _normalize_model_text(value: str) -> str:
+    """Make escaped line breaks and Markdown escapes readable in the dashboard."""
+    return (
+        value.replace("\\r\\n", "\n")
+        .replace("\\n", "\n")
+        .replace("\\t", "    ")
+        .replace("\\*", "*")
+        .replace("\\_", "_")
+        .replace("\\|", "|")
+        .strip()
+    )
+
 
 def generate_recommendation(incident: dict, memories: list[str]) -> tuple[str, str]:
     """Generate a cautious, human-reviewed incident investigation brief."""
@@ -32,24 +47,29 @@ CURRENT INCIDENT:
 RECALLED HINDSIGHT MEMORY:
 {memory_context}
 
-Write a concise investigation brief with:
+Write a concise investigation brief with these five numbered sections:
 1. Facts currently known.
 2. Relevant prior incident evidence.
 3. Diagnostic checks to consider next.
 4. Previous actions that should not be blindly repeated.
 5. Escalation considerations.
 
+Use plain text headings and simple bullet points. Do not output Markdown tables,
+HTML, or escaped sequences such as the literal characters backslash-n.
 State clearly when no relevant prior memory was found."""
         response = client.chat.completions.create(
-            model=os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile"),
+            model=os.getenv("GROQ_MODEL", DEFAULT_GROQ_MODEL),
             messages=[
                 {"role": "system", "content": "Be precise, cautious, and evidence-led."},
                 {"role": "user", "content": prompt},
             ],
             temperature=0.2,
         )
-        text = response.choices[0].message.content
-        return (text or "No recommendation was generated.", "configured")
+        generated = response.choices[0].message.content or ""
+        return (
+            _normalize_model_text(generated) or "No recommendation was generated.",
+            "configured",
+        )
     except Exception as exc:
         return (
             f"LLM unavailable ({type(exc).__name__}). Inspect recalled memories manually.",
