@@ -304,7 +304,7 @@ HINDSIGHT_API_URL=https://api.hindsight.ai
 HINDSIGHT_API_KEY=your_hindsight_key
 HINDSIGHT_BANK_ID=aftershock-demo
 GROQ_API_KEY=your_groq_key
-GROQ_MODEL=llama-3.3-70b-versatile
+GROQ_MODEL=openai/gpt-oss-120b
 ```
 
 Do not commit this file. The repository ignores `.env`.
