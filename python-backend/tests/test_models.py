@@ -21,7 +21,7 @@ def test_incident_validation():
 def test_model_output_normalization():
     raw = r"**Known facts**\n- \*Restart\* only helped temporarily"
     assert _normalize_model_text(raw) == (
-        "**Known facts**\n- *Restart* only helped temporarily"
+        "Known facts\n- Restart only helped temporarily"
     )
 
 
