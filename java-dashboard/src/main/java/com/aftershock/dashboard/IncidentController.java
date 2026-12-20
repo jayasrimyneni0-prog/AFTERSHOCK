@@ -43,8 +43,8 @@ public class IncidentController {
         } catch (Exception ex) {
             model.addAttribute(
                     "error",
-                    "Python API unavailable or request failed. Start FastAPI on port 8000. ("
-                            + ex.getClass().getSimpleName() + ")"
+                    "Request failed: " + ex.getClass().getSimpleName()
+                            + " - " + ex.getMessage()
             );
         }
         model.addAttribute("apiHealthy", client.healthy());
