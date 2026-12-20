@@ -17,6 +17,15 @@ public class IncidentController {
 
     @GetMapping("/")
     public String index(Model model) {
+        addFormValues(
+                model,
+                "Database connection pool exhausted",
+                "payments-api",
+                "medium",
+                "Requests fail with database connection timeout after deployment.",
+                "Payment requests are delayed and checkout is affected.",
+                "Restarted application; service recovered temporarily."
+        );
         model.addAttribute("apiHealthy", client.healthy());
         return "index";
     }
@@ -30,6 +39,10 @@ public class IncidentController {
             @RequestParam(defaultValue = "") String impact,
             @RequestParam(defaultValue = "") String attemptedActions,
             Model model) {
+
+        // Keep exactly what the operator submitted visible in the form after analysis.
+        addFormValues(model, title, service, severity, symptoms, impact, attemptedActions);
+
         try {
             var body = Map.of(
                     "title", title,
@@ -47,7 +60,24 @@ public class IncidentController {
                             + " - " + ex.getMessage()
             );
         }
+
         model.addAttribute("apiHealthy", client.healthy());
         return "index";
+    }
+
+    private void addFormValues(
+            Model model,
+            String title,
+            String service,
+            String severity,
+            String symptoms,
+            String impact,
+            String attemptedActions) {
+        model.addAttribute("title", title);
+        model.addAttribute("service", service);
+        model.addAttribute("severity", severity);
+        model.addAttribute("symptoms", symptoms);
+        model.addAttribute("impact", impact);
+        model.addAttribute("attemptedActions", attemptedActions);
     }
 }
