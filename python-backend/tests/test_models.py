@@ -1,6 +1,7 @@
 from fastapi.testclient import TestClient
 
 import app.main as main
+from app.agent import _normalize_model_text
 from app.models import IncidentIn
 
 client = TestClient(main.app)
@@ -15,6 +16,13 @@ def test_incident_validation():
     )
     assert item.service == "payments-api"
     assert item.severity == "high"
+
+
+def test_model_output_normalization():
+    raw = r"**Known facts**\n- \*Restart\* only helped temporarily"
+    assert _normalize_model_text(raw) == (
+        "**Known facts**\n- *Restart* only helped temporarily"
+    )
 
 
 def test_analyze_recalls_before_retaining_and_generates_brief(monkeypatch):
