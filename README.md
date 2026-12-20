@@ -193,40 +193,29 @@ AFTERSHOCK/
 
 ## Team responsibilities
 
-The work is separated by language so both contributors can work in parallel.
+## Project components and contribution areas
 
-### Java contributor — dashboard and integration
+The repository has two main application components. Contributors may work across both components; the following map explains where each responsibility lives.
 
-Owns the `java-dashboard/` folder.
+### Java dashboard — `java-dashboard/`
 
-1. Start and maintain the Spring Boot application.
-2. Understand the incident form and the fields being sent.
-3. Maintain the HTTP client that calls FastAPI.
-4. Improve the dashboard and the way retrieved memories are displayed.
-5. Test the Java-to-Python connection.
-6. Capture screenshots of the actual working dashboard.
+- Spring Boot entry point and web server.
+- Incident form and Thymeleaf user interface.
+- Java HTTP client that sends JSON to FastAPI over HTTP/1.1.
+- Displays the incident ID, recalled memories, memory status, model status, and investigation brief.
 
-### Python contributor — Hindsight and AI
+### Python memory and AI service — `python-backend/`
 
-Owns the `python-backend/` folder.
+- FastAPI request validation and orchestration.
+- Hindsight Cloud adapter for persistent `retain` and `recall`.
+- Groq integration for evidence-led investigation briefs.
+- Unit and API-flow tests that mock external services.
 
-1. Configure Hindsight Cloud and the memory bank.
-2. Configure the local environment variables.
-3. Start and maintain FastAPI.
-4. Verify successful Hindsight retain and recall operations.
-5. Integrate Groq and inspect generated responses.
-6. Test memory retrieval across two separate incidents.
-7. Explain the actual Hindsight API calls during judging.
+### End-to-end responsibility
 
-### Both contributors
+Anyone presenting the project should be able to explain the full flow: the dashboard sends a structured incident to FastAPI; FastAPI recalls relevant prior memories from Hindsight, retains the current incident, and passes the incident plus recalled context to Groq. The resulting brief is returned to the dashboard for human review.
 
-- Understand the entire flow, not only their own folder.
-- Run the same end-to-end two-incident test.
-- Confirm that the second incident actually recalls the first incident.
-- Review the video and explain their real contributions.
-- Replace contribution placeholders with accurate names and completed work.
-
-Detailed role guidance: [docs/TEAM_HANDOFF.md](docs/TEAM_HANDOFF.md).
+For the file-by-file guide and API contract, see [docs/TEAM_HANDOFF.md](docs/TEAM_HANDOFF.md).
 
 ---
 
@@ -273,26 +262,19 @@ cd python-backend
 python -m venv .venv
 ```
 
-Activate the environment.
+Install dependencies using the virtual environment's Python executable.
 
-**Windows PowerShell**
+**Windows PowerShell or Command Prompt** (does not require script activation):
+
 ```powershell
-.venv\Scripts\Activate.ps1
-```
-
-**Windows Command Prompt**
-```bat
-.venv\Scripts\activate.bat
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
 **macOS / Linux**
+
 ```bash
 source .venv/bin/activate
-```
-
-Install dependencies:
-
-```bash
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
@@ -309,7 +291,15 @@ GROQ_MODEL=openai/gpt-oss-120b
 
 Do not commit this file. The repository ignores `.env`.
 
-Start the API:
+Start the API.
+
+**Windows PowerShell or Command Prompt:**
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
+```
+
+**macOS / Linux (with the virtual environment activated):**
 
 ```bash
 uvicorn app.main:app --reload --port 8000
@@ -415,7 +405,7 @@ Full request and response explanation: [docs/API_REFERENCE.md](docs/API_REFERENC
 
 ## Testing and verification
 
-Before presenting the project, both members must complete these checks:
+Before presenting the project, verify each of these checks on the machine used for the demo:
 
 - [ ] Python dependencies install successfully.
 - [ ] Python source compiles.
@@ -437,7 +427,7 @@ python -m compileall -q app
 pytest -q
 ```
 
-A GitHub Actions workflow runs Python compilation and the basic tests for pushes and pull requests. A green CI check does not prove remote Hindsight or Groq credentials work.
+GitHub Actions runs Python compilation, Python API-flow tests, and a Java 17 Maven package build on pushes and pull requests. A green CI check does not prove remote Hindsight or Groq credentials work; the live two-incident demonstration verifies those integrations.
 
 ---
 
@@ -478,12 +468,12 @@ A GitHub Actions workflow runs Python compilation and the basic tests for pushes
 
 ## Team contributions
 
-Replace the role labels below with the actual names and describe the work each member genuinely completed.
+List every registered team member using the exact names from event registration. Describe only work that each person actually completed; do not infer contributions from the component map above.
 
-| Contributor | Area | Actual contribution |
-|---|---|---|
-| Java contributor | Java dashboard | Incident form, dashboard, API client, UI testing |
-| Python contributor | Python backend | FastAPI, Hindsight integration, Groq integration, backend testing |
+| Team member (registered full name) | Actual contribution |
+|---|---|
+| Add registered member | Describe work genuinely completed |
+| Add registered member | Describe work genuinely completed |
 
 ## License
 
