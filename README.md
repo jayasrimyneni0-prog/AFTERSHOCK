@@ -117,6 +117,12 @@ flowchart TD
 
 ---
 
+## Event-specific participant requirement
+
+The HackWith Hyderabad 4.0 problem statement separately asks participants to download and use Band AI Desktop. Band AI Desktop is not a runtime dependency of AFTERSHOCK and is not part of the Java/Python application architecture; complete that organizer requirement separately.
+
+---
+
 ## Technology stack
 
 | Technology | Used for |
