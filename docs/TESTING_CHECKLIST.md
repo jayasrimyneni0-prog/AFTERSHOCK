@@ -10,7 +10,8 @@ Use this document before recording or submitting. Mark an item complete only aft
 - [ ] Python virtual environment created and activated.
 - [ ] Python packages installed from `requirements.txt`.
 - [ ] Hindsight Cloud API key configured locally.
-- [ ] Hindsight memory bank exists and its ID matches the .env value.
+- [ ] Hindsight memory bank exists and its ID matches the local .env value.
+- [ ] Groq model is set to openai/gpt-oss-120b or another currently supported model.
 - [ ] Groq API key configured locally.
 - [ ] .env is not tracked by Git.
 
@@ -25,7 +26,7 @@ uvicorn app.main:app --reload --port 8000
 ```
 
 - [ ] Compile command completes.
-- [ ] Unit tests pass.
+- [ ] Unit and API-flow tests pass.
 - [ ] `http://localhost:8000/health` responds.
 - [ ] `http://localhost:8000/docs` opens.
 - [ ] Health response shows required key values are present.
@@ -67,6 +68,7 @@ mvn spring-boot:run
 - [ ] Dashboard shows the Python API as reachable.
 - [ ] Submitting the form reaches FastAPI.
 - [ ] The dashboard displays returned memory and recommendation.
+- [ ] The investigation brief is readable and the memory/model statuses are visible.
 - [ ] If Python is stopped, the dashboard shows an understandable error.
 
 ## F. Submission evidence
@@ -76,6 +78,7 @@ mvn spring-boot:run
 - [ ] Both contributors' actual work is listed accurately.
 - [ ] Screenshots are from the real running application.
 - [ ] Demo recording shows real retain and recall responses.
+- [ ] Band AI Desktop requirement from the event problem statement has been completed by the participating members.
 - [ ] No API keys, passwords, confidential logs, or personal data appear in screenshots or recording.
 - [ ] Team video is uploaded publicly as required by the event guide.
 - [ ] Each contributor completes their own article and social post as required by the event guide.
