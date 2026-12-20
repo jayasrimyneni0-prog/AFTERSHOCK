@@ -22,4 +22,4 @@ jobs:
       - name: Compile Python sources
         run: python -m compileall -q app
       - name: Run tests
-        run: pytest -q
+        run: python -m pytest -q
