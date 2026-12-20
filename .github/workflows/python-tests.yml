@@ -1,11 +1,13 @@
-name: Python checks
+name: Project checks
+
 on:
   push:
   pull_request:
   workflow_dispatch:
 
 jobs:
-  tests:
+  python-tests:
+    name: Python tests
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -23,3 +25,21 @@ jobs:
         run: python -m compileall -q app
       - name: Run tests
         run: python -m pytest -q
+
+  java-build:
+    name: Java dashboard build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: java-dashboard
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+          cache-dependency-path: java-dashboard/pom.xml
+      - name: Build Spring Boot dashboard
+        run: mvn --batch-mode --no-transfer-progress -DskipTests package
