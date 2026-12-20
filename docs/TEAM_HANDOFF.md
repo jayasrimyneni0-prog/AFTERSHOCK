@@ -1,63 +1,56 @@
-# Team Handoff and Work Split
+# Component Guide and API Handoff
 
-This project is split by language so both members can work in parallel.
+This document explains the two application components and the contract between them. It is a component map, not a required division of work.
 
-## Member A — Java dashboard
-
-Owns `java-dashboard/`.
+## Java dashboard — \`java-dashboard/\`
 
 Responsibilities:
-1. Run the Spring Boot dashboard.
-2. Understand the incident form and fields.
-3. Maintain the Java-to-Python REST client.
-4. Improve the operator-facing UI and result display.
-5. Test the dashboard against the live Python API.
-6. Capture screenshots of the working application.
+1. Start the Spring Boot application on port 8080.
+2. Collect title, service, severity, symptoms, business impact, and attempted actions.
+3. Serialize the incident as JSON and send it to the Python API over HTTP/1.1.
+4. Display the incident ID, retrieved memories, memory status, model status, and investigation brief.
+5. Show a useful error if the Python API cannot process the request.
 
 Key files:
-- `DashboardApplication.java` — Spring Boot entry point.
-- `IncidentController.java` — handles browser form submissions.
-- `IncidentClient.java` — sends HTTP requests to FastAPI.
-- `IncidentView.java` — maps JSON response data into a Java record.
-- `templates/index.html` — dashboard page.
-- `application.properties` — local server and Python API configuration.
+- \`DashboardApplication.java\` — Spring Boot entry point.
+- \`IncidentController.java\` — handles browser form submissions.
+- \`IncidentClient.java\` — sends the JSON request to FastAPI.
+- \`IncidentView.java\` — maps the API response into a Java record.
+- \`templates/index.html\` — dashboard page.
+- \`application.properties\` — dashboard port and Python API base URL.
 
-## Member B — Python, AI, and Hindsight
-
-Owns `python-backend/`.
+## Python memory and AI service — \`python-backend/\`
 
 Responsibilities:
-1. Create or verify the Hindsight memory bank `aftershock-demo`.
-2. Configure Hindsight and Groq credentials locally.
-3. Run the FastAPI service.
-4. Verify that an incident is retained successfully.
-5. Verify that a later related incident recalls the earlier one.
-6. Check the quality and safety of the generated investigation brief.
-7. Explain the Hindsight integration to judges.
+1. Validate incoming incident reports with Pydantic.
+2. Recall relevant prior incidents from the configured Hindsight bank.
+3. Retain the new incident in Hindsight after recall.
+4. Pass the current incident and retrieved memories to Groq.
+5. Return memory/model status explicitly with the investigation brief.
 
 Key files:
-- `app/main.py` — API routes and request orchestration.
-- `app/models.py` — input and output validation.
-- `app/memory.py` — Hindsight client and retain/recall operations.
-- `app/agent.py` — Groq prompt and response generation.
-- `tests/test_models.py` — basic request validation test.
-- `.env.example` — names of required local configuration variables.
+- \`app/main.py\` — API routes and request orchestration.
+- \`app/models.py\` — input and output validation.
+- \`app/memory.py\` — Hindsight client and retain/recall operations.
+- \`app/agent.py\` — Groq prompt, response generation, and output normalization.
+- \`tests/test_models.py\` — model validation and API orchestration tests.
+- \`.env.example\` — required local configuration variable names.
 
-## Shared responsibilities
+## End-to-end request flow
 
-Both members should:
-- Understand the complete request flow from browser to Hindsight and back.
-- Run the same two-incident demo.
-- Verify that the second incident actually retrieves the first incident from Hindsight.
-- Review README and demo script for accuracy.
-- Describe their actual contributions honestly in the final submission.
+1. An operator submits an incident in the Java dashboard.
+2. Java sends a JSON POST to \`http://localhost:8000/incidents/analyze\`.
+3. FastAPI validates the request.
+4. The backend calls Hindsight recall before retain so the current incident is not retrieved as its own history.
+5. The backend stores the current incident in Hindsight.
+6. Groq receives the current incident and retrieved memories and drafts a cautious investigation brief.
+7. FastAPI returns the incident ID, memories, memory status, model status, and brief.
+8. Java displays the response for human review.
 
-## API contract — agree before changing code
-
-### POST `/incidents/analyze`
+## API contract — POST \`/incidents/analyze\`
 
 Request:
-```json
+\`\`\`json
 {
   "title": "Database pool exhausted",
   "service": "payments-api",
@@ -66,10 +59,10 @@ Request:
   "impact": "Payment requests are delayed",
   "attempted_actions": "Application restart helped only temporarily"
 }
-```
+\`\`\`
 
 Response shape:
-```json
+\`\`\`json
 {
   "incident_id": "INC-EXAMPLE",
   "title": "Database pool exhausted",
@@ -80,10 +73,35 @@ Response shape:
   "memory_status": "recall_ok;retain_ok",
   "model_status": "configured"
 }
-```
+\`\`\`
 
-The sample response is illustrative. Real IDs, memories, statuses, and recommendations depend on the live services and credentials.
+The response is illustrative. Real IDs, memories, statuses, and recommendations depend on the live services and configured credentials.
 
-## Do not commit secrets
+## Run both components
 
-Each member should keep their own local `.env`. Never send API keys in chat, screenshots, GitHub issues, commits, or the demo recording. The repository's `.gitignore` excludes `.env`.
+Python API (from \`python-backend/\`):
+
+**Windows PowerShell or Command Prompt**
+\`\`\`powershell
+.\\.venv\\Scripts\\python.exe -m uvicorn app.main:app --reload --port 8000
+\`\`\`
+
+**macOS / Linux (after activating the virtual environment)**
+\`\`\`bash
+uvicorn app.main:app --reload --port 8000
+\`\`\`
+
+Java dashboard (from \`java-dashboard/\`):
+\`\`\`bash
+mvn spring-boot:run
+\`\`\`
+
+Open \`http://localhost:8080\`. Keep both terminal processes running.
+
+## Safety and secret handling
+
+- Keep API keys only in the local \`python-backend/.env\` file.
+- Never commit \`.env\`, paste keys into issues, or show keys in recordings.
+- Use synthetic incidents in the demo.
+- The application does not connect to production telemetry or execute remediation.
+- An engineer must validate every suggested diagnostic action.
