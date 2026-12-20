@@ -1,69 +1,490 @@
-# AFTERSHOCK — Incident Memory & Response Agent
+# AFTERSHOCK
+## Incident Memory & Response Agent
 
-AFTERSHOCK is a prototype incident-response assistant for engineering teams. It records incident reports, recalls relevant prior incidents through Hindsight, and drafts cautious diagnostic recommendations. Sample incidents are synthetic.
+**Tagline:** Learn from yesterday's incidents before investigating today's outage.
+
+AFTERSHOCK is a human-in-the-loop incident-response prototype for engineering teams. It records structured incident reports, retrieves relevant past incident knowledge from **Hindsight**, and gives an operator a cautious investigation brief using a language model.
+
+The core idea is simple: engineering teams should not have to rediscover the same operational lesson every time a similar failure returns. When a new incident arrives, AFTERSHOCK searches the team's earlier incident memory for related symptoms, services, impact, and attempted fixes. It supplies that retrieved context to the AI so the response can take the team's history into account.
+
+> **Important:** This is a prototype for a controlled demo. It is not connected to production infrastructure, does not read real logs or metrics, and never executes remediation. All suggestions require human review. Use synthetic incidents only.
+
+---
+
+## Contents
+
+- [Problem and solution](#problem-and-solution)
+- [What makes memory central](#what-makes-memory-central)
+- [Architecture](#architecture)
+- [Technology stack](#technology-stack)
+- [Repository structure](#repository-structure)
+- [Team responsibilities](#team-responsibilities)
+- [Prerequisites](#prerequisites)
+- [Hindsight Cloud setup](#hindsight-cloud-setup)
+- [Run the Python backend](#run-the-python-backend)
+- [Run the Java dashboard](#run-the-java-dashboard)
+- [End-to-end demo](#end-to-end-demo)
+- [API reference](#api-reference)
+- [Testing and verification](#testing-and-verification)
+- [Troubleshooting](#troubleshooting)
+- [Known limitations](#known-limitations)
+- [Project documents](#project-documents)
+
+---
+
+## Problem and solution
+
+### The problem
+
+When a production issue happens, engineers investigate it, try mitigations, record observations, and eventually resolve it. Later, a similar symptom can return. The earlier knowledge may be scattered across tickets, chat messages, incident notes, or individual memory.
+
+A generic one-shot chatbot only sees the current question. It may recommend an action that was already attempted or overlook that a previous workaround helped only temporarily.
+
+### The solution
+
+AFTERSHOCK gives incident reports a persistent memory layer. It aims to:
+
+1. Store structured incident information in Hindsight.
+2. Recall potentially relevant earlier incidents when a new report is submitted.
+3. show which historical memories were retrieved.
+4. Pass the current incident and recalled context to Groq.
+5. Draft a cautious investigation brief that distinguishes known information from hypotheses and flags previous temporary or unsuccessful actions.
+
+### Example use case
+
+A team reports database connection-pool exhaustion in `payments-api`. Restarting the application temporarily restores service. A later incident reports similar connection timeouts.
+
+Without memory, an assistant may suggest restarting the application again. With relevant Hindsight memory, AFTERSHOCK can tell the operator that the same temporary action was previously attempted and recommend investigating the recurring connection issue instead of blindly repeating the workaround.
+
+This is an illustrative scenario, not a claim that the application has diagnosed a real production outage.
+
+---
+
+## What makes memory central
+
+Hindsight is not just a chat-history panel. It is the persistent knowledge layer used by the application.
+
+| Stage | What happens | Why it matters |
+|---|---|---|
+| First incident | AFTERSHOCK calls Hindsight `retain` | The incident becomes available as future memory |
+| Later incident | AFTERSHOCK calls Hindsight `recall` before retaining the new report | Earlier incident evidence can be retrieved |
+| AI analysis | Current incident and recalled memories are sent to Groq | The response can use past context |
+| Next incident | The new report is retained too | The memory base can grow over repeated interactions |
+
+**Important implementation detail:** the backend recalls before retaining the current report. This prevents the current report from appearing as its own prior incident.
+
+The Python `/incidents` endpoint keeps a small in-process list for recent dashboard activity. That list is not persistent memory. Hindsight is the memory store.
+
+---
 
 ## Architecture
-- Java 17 / Spring Boot: operator dashboard and incident intake.
-- Python / FastAPI: incident analysis API.
-- Hindsight: persistent incident memory using retain and recall.
-- Groq: LLM-generated diagnostic brief.
 
-## Layout
-- `python-backend/`: FastAPI, Hindsight adapter, Groq agent, tests.
-- `java-dashboard/`: Spring Boot + Thymeleaf dashboard.
+```mermaid
+flowchart TD
+    OP[Engineer / Operator] --> UI[Java Spring Boot Dashboard]
+    UI -->|HTTP POST /incidents/analyze| API[Python FastAPI]
+    API -->|Recall prior incident context| H[(Hindsight Memory Bank)]
+    API -->|Retain current incident| H
+    API -->|Current incident + recalled context| LLM[Groq LLM]
+    LLM --> API
+    API -->|Memory status + investigation brief| UI
+    UI --> OP
+```
 
-## 1. Configure Hindsight Cloud
-1. Create or open your Hindsight Cloud account at https://ui.hindsight.vectorize.io (the current Hindsight documentation is at https://docs.hindsight.ai/).
-2. Create a memory bank with the ID `aftershock-demo`.
-3. Copy your API key and use the Cloud API base URL `https://api.hindsight.ai`.
+### Responsibilities by component
 
-The Python adapter uses the official `hindsight-client` async methods `aretain` and `arecall`. See https://hindsight.ai/oss/sdks/python.
+**Java dashboard**
+- Collects incident title, affected service, severity, symptoms, business impact, and attempted actions.
+- Sends the form data to the Python API.
+- Displays the incident ID, recalled memories, memory status, and investigation brief.
+- Does not call Hindsight directly.
 
-## 2. Configure and run the Python service
-Use Python 3.10+:
+**Python API**
+- Validates incoming data.
+- Orchestrates recall, retain, and AI generation.
+- Returns explicit status values so connection failures are visible.
+- Exposes an interactive API reference at `/docs`.
+
+**Hindsight**
+- Stores incident information in the configured memory bank.
+- Retrieves context relevant to a later incident.
+- Makes knowledge available across separate API requests and application restarts, subject to the configured bank and service.
+
+**Groq**
+- Generates the investigation brief using the current report and retrieved memory.
+- Does not independently prove a root cause.
+- Can be replaced without changing the Hindsight memory adapter.
+
+---
+
+## Technology stack
+
+| Technology | Used for |
+|---|---|
+| Java 17 | Dashboard application |
+| Spring Boot | Web server and Java controller |
+| Thymeleaf | Dashboard HTML rendering |
+| Python 3.10+ | AI and memory service |
+| FastAPI | REST API |
+| Pydantic | Request/response validation |
+| Hindsight Cloud | Persistent agent memory |
+| `hindsight-client` | Python SDK for Hindsight |
+| Groq | Language-model response generation |
+| GitHub | Source control and project documentation |
+
+---
+
+## Repository structure
+
+```text
+AFTERSHOCK/
+├── .github/
+│   └── workflows/
+│       └── python-tests.yml
+├── docs/
+│   ├── API_REFERENCE.md
+│   ├── ARCHITECTURE.md
+│   ├── DEMO_GUIDE.md
+│   └── TEAM_HANDOFF.md
+├── python-backend/
+│   ├── app/
+│   │   ├── __init__.py
+│   │   ├── agent.py
+│   │   ├── main.py
+│   │   ├── memory.py
+│   │   └── models.py
+│   ├── tests/
+│   │   └── test_models.py
+│   ├── .env.example
+│   └── requirements.txt
+├── java-dashboard/
+│   ├── src/main/
+│   │   ├── java/com/aftershock/dashboard/
+│   │   │   ├── DashboardApplication.java
+│   │   │   ├── IncidentClient.java
+│   │   │   ├── IncidentController.java
+│   │   │   └── IncidentView.java
+│   │   └── resources/
+│   │       ├── application.properties
+│   │       └── templates/index.html
+│   └── pom.xml
+├── .gitignore
+├── DEMO_SCRIPT.md
+└── README.md
+```
+
+### What each source file does
+
+| File | Explanation |
+|---|---|
+| `python-backend/app/main.py` | FastAPI endpoints and orchestration of recall → retain → AI response |
+| `python-backend/app/memory.py` | Creates the Hindsight client and implements persistent retain/recall |
+| `python-backend/app/agent.py` | Builds the cautious prompt and calls Groq |
+| `python-backend/app/models.py` | Defines validated incident input and response models |
+| `python-backend/tests/test_models.py` | Basic test for incident input validation |
+| `java-dashboard/.../DashboardApplication.java` | Starts Spring Boot |
+| `java-dashboard/.../IncidentController.java` | Receives browser form submissions and calls the client |
+| `java-dashboard/.../IncidentClient.java` | Sends JSON to the Python API |
+| `java-dashboard/.../IncidentView.java` | Maps the Python response to a Java record |
+| `templates/index.html` | Displays the incident form and result |
+| `application.properties` | Defines the dashboard port and Python API base URL |
+
+---
+
+## Team responsibilities
+
+The work is separated by language so both contributors can work in parallel.
+
+### Java contributor — dashboard and integration
+
+Owns the `java-dashboard/` folder.
+
+1. Start and maintain the Spring Boot application.
+2. Understand the incident form and the fields being sent.
+3. Maintain the HTTP client that calls FastAPI.
+4. Improve the dashboard and the way retrieved memories are displayed.
+5. Test the Java-to-Python connection.
+6. Capture screenshots of the actual working dashboard.
+
+### Python contributor — Hindsight and AI
+
+Owns the `python-backend/` folder.
+
+1. Configure Hindsight Cloud and the memory bank.
+2. Configure the local environment variables.
+3. Start and maintain FastAPI.
+4. Verify successful Hindsight retain and recall operations.
+5. Integrate Groq and inspect generated responses.
+6. Test memory retrieval across two separate incidents.
+7. Explain the actual Hindsight API calls during judging.
+
+### Both contributors
+
+- Understand the entire flow, not only their own folder.
+- Run the same end-to-end two-incident test.
+- Confirm that the second incident actually recalls the first incident.
+- Review the video and explain their real contributions.
+- Replace contribution placeholders with accurate names and completed work.
+
+Detailed role guidance: [docs/TEAM_HANDOFF.md](docs/TEAM_HANDOFF.md).
+
+---
+
+## Prerequisites
+
+Install these before running the project:
+
+- JDK 17.
+- Apache Maven 3.8+.
+- Python 3.10 or newer.
+- Git.
+- A Hindsight Cloud account and API key.
+- A Groq account and API key.
+- VS Code or another editor.
+
+This project uses two local servers:
+- Python API: `http://localhost:8000`
+- Java dashboard: `http://localhost:8080`
+
+---
+
+## Hindsight Cloud setup
+
+1. Open [Hindsight Cloud](https://ui.hindsight.vectorize.io).
+2. Create or open your Hindsight Cloud account.
+3. Create a memory bank with the exact ID `aftershock-demo`.
+4. Copy the API key from the dashboard.
+5. Use the Cloud API base URL `https://api.hindsight.ai`.
+
+The Python client documentation describes the `Hindsight` client and its `retain` and `recall` operations:
+- [Official Python client quick start](https://hindsight.ai/oss/sdks/python)
+- [Hindsight Python SDK guide](https://docs.hindsight.ai/cloud/python-sdk/)
+
+If your deployment provides a different API URL, use the URL shown in that deployment's connection instructions and update `HINDSIGHT_API_URL`.
+
+---
+
+## Run the Python backend
+
+Open a terminal in the repository and run:
+
 ```bash
 cd python-backend
 python -m venv .venv
-# Windows PowerShell: .venv\\Scripts\\Activate.ps1
-# Windows cmd: .venv\\Scripts\\activate.bat
-# macOS/Linux: source .venv/bin/activate
+```
+
+Activate the environment.
+
+**Windows PowerShell**
+```powershell
+.venv\Scripts\Activate.ps1
+```
+
+**Windows Command Prompt**
+```bat
+.venv\Scripts\activate.bat
+```
+
+**macOS / Linux**
+```bash
+source .venv/bin/activate
+```
+
+Install dependencies:
+
+```bash
+python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
-Copy `.env.example` to `.env`. Set `HINDSIGHT_API_KEY` and `GROQ_API_KEY`. Keep `.env` private and never commit it.
+
+Create a local file named `.env` by copying `.env.example`. Fill it with your own keys:
+
+```env
+HINDSIGHT_API_URL=https://api.hindsight.ai
+HINDSIGHT_API_KEY=your_hindsight_key
+HINDSIGHT_BANK_ID=aftershock-demo
+GROQ_API_KEY=your_groq_key
+GROQ_MODEL=llama-3.3-70b-versatile
+```
+
+Do not commit this file. The repository ignores `.env`.
+
+Start the API:
+
 ```bash
 uvicorn app.main:app --reload --port 8000
 ```
-API docs: http://localhost:8000/docs
 
-## 3. Run the Java dashboard
-Use JDK 17 and Maven:
+Open:
+- API health: http://localhost:8000/health
+- Interactive API documentation: http://localhost:8000/docs
+
+Keep this terminal open while using the Java dashboard.
+
+---
+
+## Run the Java dashboard
+
+Open a second terminal:
+
 ```bash
 cd java-dashboard
 mvn spring-boot:run
 ```
-Open http://localhost:8080. The Java dashboard calls the Python API on port 8000.
 
-## Demo flow
-1. Submit a database connection-pool incident with a symptom and an attempted action.
-2. Submit a second, related incident.
-3. Inspect the prior incident memories retrieved by Hindsight and the resulting diagnostic brief.
-4. Explain how the recommendation changes when relevant previous incident evidence is available.
+Open the dashboard:
 
-## API
-- `GET /health`
-- `GET /incidents` (in-process recent list for dashboard/demo; not persistent memory)
-- `POST /incidents/analyze` (recall prior incident memory, retain current incident, and generate a brief)
+http://localhost:8080
 
-## Important verification
-This repository is a starter prototype, not a production incident-management system. Before submitting or recording, run it with your real credentials and verify the response reports `recall_ok` and `retain_ok` in its memory status. Verify the retrieved memory contains the earlier test incident. Also verify Groq generation and Java-to-Python communication. Do not claim persistent memory works until these checks pass.
+The dashboard submits the form to Java, and Java forwards the request to the Python API at `http://localhost:8000`.
 
-Recommendations are decision support only; human operators must validate every action. Do not connect this prototype to production systems or use confidential production logs. Sample scenarios are synthetic. A similar symptom is not proof of an identical root cause.
+If the Python service is hosted somewhere else, update `aftershock.api-url` in `java-dashboard/src/main/resources/application.properties`.
+
+---
+
+## End-to-end demo
+
+Use synthetic information only. The objective is to prove actual memory retrieval, not simply to show a polished interface.
+
+### Interaction 1 — retain an earlier incident
+
+Submit:
+
+| Field | Value |
+|---|---|
+| Title | Database connection pool exhausted |
+| Service | payments-api |
+| Severity | high |
+| Symptoms | Requests intermittently time out while waiting for database connections after a deployment. |
+| Impact | Payment requests are delayed and checkout is affected. |
+| Attempted actions | Restarting the application restored service temporarily. |
+
+After submission, inspect the returned `memory_status`. Confirm the retain operation succeeded.
+
+### Interaction 2 — recall the earlier incident
+
+Submit a related event:
+
+| Field | Value |
+|---|---|
+| Title | Repeated database connection timeouts |
+| Service | payments-api |
+| Severity | critical |
+| Symptoms | The connection pool is exhausted again and payment requests are failing. |
+| Impact | Checkout failures are increasing. |
+| Attempted actions | The previous restart only helped temporarily. |
+
+Inspect `retrieved_memories`. Confirm the first incident is actually present. Then inspect the AI brief and explain how the earlier temporary action influences the investigation suggestions.
+
+### What to say to judges
+
+"AFTERSHOCK is an incident-response assistant built around persistent memory. We first record an incident and retain it in Hindsight. When a related incident occurs later, the backend recalls relevant historical context before storing the new report. The AI then receives the current incident and that retrieved memory together. This allows the investigation brief to refer to earlier observations and avoid blindly repeating a temporary workaround. The tool supports engineers; it does not execute production changes."
+
+Full narration and checklist: [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md) and [DEMO_SCRIPT.md](DEMO_SCRIPT.md).
+
+---
+
+## API reference
+
+Base URL: `http://localhost:8000`
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/health` | Shows API status and whether credentials are present |
+| GET | `/incidents` | Shows recent process-local demo records |
+| POST | `/incidents/analyze` | Recalls prior memory, retains the current incident, and generates a brief |
+
+Example request to `POST /incidents/analyze`:
+
+```json
+{
+  "title": "Repeated connection timeouts",
+  "service": "payments-api",
+  "severity": "critical",
+  "symptoms": "Requests time out while waiting for database connections",
+  "impact": "Checkout is degraded",
+  "attempted_actions": "Restart helped temporarily during the previous incident"
+}
+```
+
+Full request and response explanation: [docs/API_REFERENCE.md](docs/API_REFERENCE.md).
+
+**Note:** `/health` confirms that credential values are present in the local environment. It does not authenticate against Hindsight or Groq. Confirm real operations using the analysis endpoint and its returned status values.
+
+---
+
+## Testing and verification
+
+Before presenting the project, both members must complete these checks:
+
+- [ ] Python dependencies install successfully.
+- [ ] Python source compiles.
+- [ ] Unit tests pass.
+- [ ] FastAPI starts and `/health` responds.
+- [ ] Hindsight memory bank exists and the API key works.
+- [ ] First incident returns a successful retain status.
+- [ ] Second incident returns a successful recall status.
+- [ ] The first incident appears in the second response's retrieved memories.
+- [ ] Groq generates a brief, or its missing/error status is clearly shown.
+- [ ] Java dashboard starts.
+- [ ] Java can submit an incident to Python.
+- [ ] No API key appears in GitHub, browser screenshots, or video.
+
+Example quick checks from `python-backend/`:
+
+```bash
+python -m compileall -q app
+pytest -q
+```
+
+A GitHub Actions workflow runs Python compilation and the basic tests for pushes and pull requests. A green CI check does not prove remote Hindsight or Groq credentials work.
+
+---
+
+## Troubleshooting
+
+| Problem | What to check |
+|---|---|
+| `ModuleNotFoundError` | Activate the Python virtual environment and run `pip install -r requirements.txt` |
+| Hindsight bank not found | Create the bank or make `HINDSIGHT_BANK_ID` match the existing bank ID |
+| Hindsight authentication error | Check API key and API base URL |
+| Hindsight recall returns no memories | Use the same bank ID for both incidents; submit the second incident after the first retain succeeds |
+| Groq is not configured | Add a valid `GROQ_API_KEY` to the local `.env` |
+| Java says Python API is offline | Start FastAPI on port 8000 and check `/health` |
+| Maven command not found | Install Maven and confirm `mvn -version` works |
+| Port already in use | Stop the other process or change the configured application port |
+
+---
+
+## Known limitations
+
+- This is a starter prototype, not a production incident-management platform.
+- Recent incident display data is held in Python process memory and resets when the API restarts. Hindsight stores persistent memory.
+- The sample scenario is synthetic.
+- No production telemetry, log ingestion, alerting, authentication, multi-tenant authorization, or automated remediation is implemented.
+- Similar symptoms do not prove identical root causes.
+- Model output can be wrong or incomplete. Engineers must validate all recommendations.
+- Do not use confidential production incidents or connect this prototype to live infrastructure.
+
+---
+
+## Project documents
+
+- [Architecture and data flow](docs/ARCHITECTURE.md)
+- [Team responsibilities and handoff](docs/TEAM_HANDOFF.md)
+- [Demo guide and troubleshooting](docs/DEMO_GUIDE.md)
+- [API reference](docs/API_REFERENCE.md)
+- [Video narration script](DEMO_SCRIPT.md)
 
 ## Team contributions
-Replace these placeholders with the actual contributors and work performed.
-| Contributor | Actual work |
-|---|---|
-| Java contributor | Dashboard, incident intake, UI, API client |
-| Python contributor | FastAPI, Hindsight memory, LLM integration |
 
-Choose and add a license before distributing.
+Replace the role labels below with the actual names and describe the work each member genuinely completed.
+
+| Contributor | Area | Actual contribution |
+|---|---|---|
+| Java contributor | Java dashboard | Incident form, dashboard, API client, UI testing |
+| Python contributor | Python backend | FastAPI, Hindsight integration, Groq integration, backend testing |
+
+## License
+
+No license has been selected yet. Add an appropriate license before allowing others to reuse or distribute this project.
