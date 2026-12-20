@@ -1,20 +1,50 @@
 import os
+import re
+
 from groq import Groq
 
 DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
 
 
 def _normalize_model_text(value: str) -> str:
-    """Make escaped line breaks and Markdown escapes readable in the dashboard."""
-    return (
-        value.replace("\\r\\n", "\n")
-        .replace("\\n", "\n")
-        .replace("\\t", "    ")
-        .replace("\\*", "*")
-        .replace("\\_", "_")
-        .replace("\\|", "|")
-        .strip()
-    )
+    """Convert model Markdown/escaped output into readable plain text for the UI."""
+    text = value.replace("\r\n", "\n").replace("\r", "\n")
+    text = text.replace("\\r\\n", "\n").replace("\\n", "\n").replace("\\t", "    ")
+    text = text.replace("\\*", "*").replace("\\_", "_").replace("\\|", "|")
+
+    cleaned_lines = []
+    for raw_line in text.split("\n"):
+        line = raw_line.strip()
+
+        if not line:
+            cleaned_lines.append("")
+            continue
+
+        if re.fullmatch(r"[-*_]{3,}", line):
+            cleaned_lines.append("")
+            continue
+        if re.fullmatch(r"\|?[\s:|+-]+\|?", line) and "-" in line:
+            continue
+
+        if "|" in line:
+            cells = [cell.strip() for cell in line.strip("|").split("|")]
+            cells = [cell for cell in cells if cell]
+            if cells:
+                line = " — ".join(cells)
+
+        line = re.sub(r"^\s{0,3}#{1,6}\s*", "", line)
+        line = re.sub(r"\*\*(.*?)\*\*", r"\1", line)
+        line = re.sub(r"__(.*?)__", r"\1", line)
+        line = re.sub(r"(?<!\*)\*([^*]+)\*(?!\*)", r"\1", line)
+        line = re.sub(r"(?<!_)_([^_]+)_(?!_)", r"\1", line)
+        line = line.replace(chr(96), "")
+        line = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", line)
+        line = re.sub(r"\\([*_#|])", r"\1", line)
+        cleaned_lines.append(line.rstrip())
+
+    result = "\n".join(cleaned_lines)
+    result = re.sub(r"\n{3,}", "\n\n", result)
+    return result.strip()
 
 
 def generate_recommendation(incident: dict, memories: list[str]) -> tuple[str, str]:
@@ -47,20 +77,38 @@ CURRENT INCIDENT:
 RECALLED HINDSIGHT MEMORY:
 {memory_context}
 
-Write a concise investigation brief with these five numbered sections:
-1. Facts currently known.
-2. Relevant prior incident evidence.
-3. Diagnostic checks to consider next.
-4. Previous actions that should not be blindly repeated.
-5. Escalation considerations.
+Write a concise investigation brief using plain text only:
+INVESTIGATION BRIEF — [incident ID]
+Service: [service] | Severity: [severity] | Reported: [time]
 
-Use plain text headings and simple bullet points. Do not output Markdown tables,
-HTML, or escaped sequences such as the literal characters backslash-n.
-State clearly when no relevant prior memory was found."""
+1. FACTS CURRENTLY KNOWN
+- State observations and their source in short bullet points.
+
+2. WHAT IS NOT YET KNOWN
+- List hypotheses clearly as unconfirmed.
+
+3. RELEVANT PRIOR INCIDENT EVIDENCE
+- List recalled incident IDs, key observations, and previous outcomes.
+
+4. DIAGNOSTIC CHECKS TO CONSIDER NEXT
+- List safe, read-only checks first.
+
+5. ACTIONS NOT TO REPEAT BLINDLY
+- Explain any prior action that only helped temporarily or failed.
+
+6. ESCALATION CONSIDERATIONS
+- State evidence-based triggers for involving the relevant engineering team.
+
+Formatting rules:
+- Do not use Markdown, Markdown tables, asterisks, hash headings, inline-code markers, or HTML.
+- Use plain text section headings and hyphen bullets only.
+- Keep each bullet concise and readable.
+- Do not include literal escape sequences such as backslash-n.
+- State clearly when no relevant prior memory was found."""
         response = client.chat.completions.create(
             model=os.getenv("GROQ_MODEL", DEFAULT_GROQ_MODEL),
             messages=[
-                {"role": "system", "content": "Be precise, cautious, and evidence-led."},
+                {"role": "system", "content": "Be precise, cautious, evidence-led, and format output as plain text only."},
                 {"role": "user", "content": prompt},
             ],
             temperature=0.2,
